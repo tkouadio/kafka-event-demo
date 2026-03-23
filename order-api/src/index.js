@@ -4,9 +4,10 @@ const express = require('express');
 const { createClient, connectWithRetry } = require('../shared/kafka');
 const { readState, upsertOrder } = require('../shared/state');
 const { createEvent } = require('../shared/events');
+const { TOPICS, EVENTS } = require('../shared/constants');
 
 const PORT = Number(process.env.PORT || 3000);
-const TOPICS = ['orders-topic', 'inventory-topic', 'payments-topic'];
+const ALL_TOPICS = [TOPICS.ORDERS, TOPICS.INVENTORY, TOPICS.PAYMENTS];
 
 const kafka = createClient('order-api');
 const producer = kafka.producer();
@@ -17,7 +18,7 @@ async function start() {
     await admin.connect();
     await admin.createTopics({
       waitForLeaders: true,
-      topics: TOPICS.map((topic) => ({ topic, numPartitions: 1, replicationFactor: 1 })),
+      topics: ALL_TOPICS.map((topic) => ({ topic, numPartitions: 1, replicationFactor: 1 })),
     });
     await admin.disconnect();
     await producer.connect();
@@ -36,7 +37,7 @@ async function start() {
         return res.status(400).json({ ok: false, message: 'Champs requis: orderId, customer, product, quantity' });
       }
 
-      const event = createEvent('order.created', 'order-api', {
+      const event = createEvent(EVENTS.ORDER_CREATED, 'order-api', {
         orderId, customer, product, quantity,
         amount: Number(amount || quantity * 100),
         currency: 'CAD',
@@ -48,7 +49,7 @@ async function start() {
         status: 'CREATED', lastEvent: event.eventType,
       });
 
-      await producer.send({ topic: 'orders-topic', messages: [{ key: orderId, value: JSON.stringify(event) }] });
+      await producer.send({ topic: TOPICS.ORDERS, messages: [{ key: orderId, value: JSON.stringify(event) }] });
       console.log(`[order-api] order.created publié pour ${orderId}`);
       return res.status(202).json({ ok: true, message: 'Commande publiée', event });
     } catch (error) {

@@ -3,6 +3,7 @@
 const { createClient, connectWithRetry } = require('../shared/kafka');
 const { upsertOrder } = require('../shared/state');
 const { createEvent } = require('../shared/events');
+const { TOPICS, EVENTS } = require('../shared/constants');
 
 const kafka = createClient('inventory-service');
 const consumer = kafka.consumer({ groupId: 'inventory-group' });
@@ -12,7 +13,7 @@ async function start() {
   await connectWithRetry('inventory-service', async () => {
     await consumer.connect();
     await producer.connect();
-    await consumer.subscribe({ topic: 'orders-topic', fromBeginning: false });
+    await consumer.subscribe({ topic: TOPICS.ORDERS, fromBeginning: false });
   });
 
   await consumer.run({
@@ -20,7 +21,7 @@ async function start() {
       const event = JSON.parse(message.value.toString());
       console.log(`[inventory-service] order.created reçu pour ${event.orderId}`);
 
-      const newEvent = createEvent('inventory.reserved', 'inventory-service', {
+      const newEvent = createEvent(EVENTS.INVENTORY_RESERVED, 'inventory-service', {
         orderId: event.orderId,
         customer: event.customer,
         product: event.product,
@@ -42,7 +43,7 @@ async function start() {
         lastEvent: newEvent.eventType,
       });
 
-      await producer.send({ topic: 'inventory-topic', messages: [{ key: event.orderId, value: JSON.stringify(newEvent) }] });
+      await producer.send({ topic: TOPICS.INVENTORY, messages: [{ key: event.orderId, value: JSON.stringify(newEvent) }] });
       console.log(`[inventory-service] inventory.reserved publié pour ${event.orderId}`);
     },
   });

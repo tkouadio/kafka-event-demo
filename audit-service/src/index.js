@@ -4,9 +4,10 @@ const fs = require('fs');
 const path = require('path');
 const { createClient, connectWithRetry } = require('../shared/kafka');
 const { dataDir, ensureDataDir } = require('../shared/state');
+const { TOPICS } = require('../shared/constants');
 
 const auditFile = path.join(dataDir, 'audit.log');
-const topics = ['orders-topic', 'inventory-topic', 'payments-topic'];
+const topics = [TOPICS.ORDERS, TOPICS.INVENTORY, TOPICS.PAYMENTS];
 
 const kafka = createClient('audit-service');
 const consumer = kafka.consumer({ groupId: 'audit-group' });

@@ -4,6 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const { createClient, connectWithRetry } = require('../shared/kafka');
 const { upsertOrder, dataDir, ensureDataDir } = require('../shared/state');
+const { TOPICS, EVENTS } = require('../shared/constants');
 
 const notificationsFile = path.join(dataDir, 'notifications.log');
 
@@ -13,7 +14,7 @@ const consumer = kafka.consumer({ groupId: 'notification-group' });
 async function start() {
   await connectWithRetry('notification-service', async () => {
     await consumer.connect();
-    await consumer.subscribe({ topic: 'payments-topic', fromBeginning: false });
+    await consumer.subscribe({ topic: TOPICS.PAYMENTS, fromBeginning: false });
   });
 
   await consumer.run({
@@ -26,7 +27,7 @@ async function start() {
       upsertOrder(event.orderId, {
         notificationStatus: 'SENT',
         status: 'COMPLETED',
-        lastEvent: 'notification.sent',
+        lastEvent: EVENTS.NOTIFICATION_SENT,
       });
 
       console.log(line.trim());
