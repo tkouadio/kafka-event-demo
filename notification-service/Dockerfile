@@ -1,6 +1,7 @@
 FROM node:20-alpine
 WORKDIR /app
-COPY package*.json ./
+COPY notification-service/package*.json ./
 RUN npm install --omit=dev
-COPY src ./src
+COPY notification-service/src ./src
+COPY shared ./shared
 CMD ["npm", "start"]

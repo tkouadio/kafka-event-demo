@@ -29,7 +29,9 @@ services:
       start_period: 20s
 
   order-api:
-    build: ./order-api
+    build:
+      context: .
+      dockerfile: order-api/Dockerfile
     depends_on:
       kafka:
         condition: service_healthy
@@ -42,7 +44,9 @@ services:
       - ./data:/app/data
 
   inventory-service:
-    build: ./inventory-service
+    build:
+      context: .
+      dockerfile: inventory-service/Dockerfile
     depends_on:
       kafka:
         condition: service_healthy
@@ -52,7 +56,9 @@ services:
       - ./data:/app/data
 
   payment-service:
-    build: ./payment-service
+    build:
+      context: .
+      dockerfile: payment-service/Dockerfile
     depends_on:
       kafka:
         condition: service_healthy
@@ -62,7 +68,9 @@ services:
       - ./data:/app/data
 
   notification-service:
-    build: ./notification-service
+    build:
+      context: .
+      dockerfile: notification-service/Dockerfile
     depends_on:
       kafka:
         condition: service_healthy
@@ -72,7 +80,9 @@ services:
       - ./data:/app/data
 
   audit-service:
-    build: ./audit-service
+    build:
+      context: .
+      dockerfile: audit-service/Dockerfile
     depends_on:
       kafka:
         condition: service_healthy
