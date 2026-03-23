@@ -4,17 +4,17 @@ const express = require('express');
 const { createClient, connectWithRetry } = require('../shared/kafka');
 const { readState, upsertOrder } = require('../shared/state');
 const { createEvent } = require('../shared/events');
-const { TOPICS, EVENTS } = require('../shared/constants');
+const { TOPICS, EVENTS, SERVICES } = require('../shared/constants');
 
 const PORT = Number(process.env.PORT || 3000);
 const ALL_TOPICS = [TOPICS.ORDERS, TOPICS.INVENTORY, TOPICS.PAYMENTS];
 
-const kafka = createClient('order-api');
+const kafka = createClient(SERVICES.ORDER_API);
 const producer = kafka.producer();
 const admin = kafka.admin();
 
 async function start() {
-  await connectWithRetry('order-api', async () => {
+  await connectWithRetry(SERVICES.ORDER_API, async () => {
     await admin.connect();
     await admin.createTopics({
       waitForLeaders: true,
@@ -37,7 +37,7 @@ async function start() {
         return res.status(400).json({ ok: false, message: 'Champs requis: orderId, customer, product, quantity' });
       }
 
-      const event = createEvent(EVENTS.ORDER_CREATED, 'order-api', {
+      const event = createEvent(EVENTS.ORDER_CREATED, SERVICES.ORDER_API, {
         orderId, customer, product, quantity,
         amount: Number(amount || quantity * 100),
         currency: 'CAD',
@@ -50,18 +50,18 @@ async function start() {
       });
 
       await producer.send({ topic: TOPICS.ORDERS, messages: [{ key: orderId, value: JSON.stringify(event) }] });
-      console.log(`[order-api] order.created publié pour ${orderId}`);
+      console.log(`[${SERVICES.ORDER_API}] order.created publié pour ${orderId}`);
       return res.status(202).json({ ok: true, message: 'Commande publiée', event });
     } catch (error) {
-      console.error('[order-api] Erreur POST /orders:', error);
+      console.error(`[${SERVICES.ORDER_API}] Erreur POST /orders:`, error);
       return res.status(500).json({ ok: false, message: error.message });
     }
   });
 
-  app.listen(PORT, () => console.log(`[order-api] API démarrée sur http://localhost:${PORT}`));
+  app.listen(PORT, () => console.log(`[${SERVICES.ORDER_API}] API démarrée sur http://localhost:${PORT}`));
 }
 
 start().catch((error) => {
-  console.error('[order-api] Erreur fatale:', error);
+  console.error(`[${SERVICES.ORDER_API}] Erreur fatale:`, error);
   process.exit(1);
 });

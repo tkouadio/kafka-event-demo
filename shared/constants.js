@@ -13,4 +13,19 @@ const EVENTS = {
   NOTIFICATION_SENT: 'notification.sent',
 };
 
-module.exports = { TOPICS, EVENTS };
+const SERVICES = {
+  ORDER_API: 'order-api',
+  INVENTORY: 'inventory-service',
+  PAYMENT: 'payment-service',
+  NOTIFICATION: 'notification-service',
+  AUDIT: 'audit-service',
+};
+
+const GROUPS = {
+  INVENTORY: 'inventory-group',
+  PAYMENT: 'payment-group',
+  NOTIFICATION: 'notification-group',
+  AUDIT: 'audit-group',
+};
+
+module.exports = { TOPICS, EVENTS, SERVICES, GROUPS };

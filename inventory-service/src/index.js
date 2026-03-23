@@ -3,14 +3,14 @@
 const { createClient, connectWithRetry } = require('../shared/kafka');
 const { upsertOrder } = require('../shared/state');
 const { createEvent } = require('../shared/events');
-const { TOPICS, EVENTS } = require('../shared/constants');
+const { TOPICS, EVENTS, SERVICES, GROUPS } = require('../shared/constants');
 
-const kafka = createClient('inventory-service');
-const consumer = kafka.consumer({ groupId: 'inventory-group' });
+const kafka = createClient(SERVICES.INVENTORY);
+const consumer = kafka.consumer({ groupId: GROUPS.INVENTORY });
 const producer = kafka.producer();
 
 async function start() {
-  await connectWithRetry('inventory-service', async () => {
+  await connectWithRetry(SERVICES.INVENTORY, async () => {
     await consumer.connect();
     await producer.connect();
     await consumer.subscribe({ topic: TOPICS.ORDERS, fromBeginning: false });
@@ -19,9 +19,9 @@ async function start() {
   await consumer.run({
     eachMessage: async ({ message }) => {
       const event = JSON.parse(message.value.toString());
-      console.log(`[inventory-service] order.created reçu pour ${event.orderId}`);
+      console.log(`[${SERVICES.INVENTORY}] order.created reçu pour ${event.orderId}`);
 
-      const newEvent = createEvent(EVENTS.INVENTORY_RESERVED, 'inventory-service', {
+      const newEvent = createEvent(EVENTS.INVENTORY_RESERVED, SERVICES.INVENTORY, {
         orderId: event.orderId,
         customer: event.customer,
         product: event.product,
@@ -44,12 +44,12 @@ async function start() {
       });
 
       await producer.send({ topic: TOPICS.INVENTORY, messages: [{ key: event.orderId, value: JSON.stringify(newEvent) }] });
-      console.log(`[inventory-service] inventory.reserved publié pour ${event.orderId}`);
+      console.log(`[${SERVICES.INVENTORY}] inventory.reserved publié pour ${event.orderId}`);
     },
   });
 }
 
 start().catch((error) => {
-  console.error('[inventory-service] Erreur fatale:', error);
+  console.error(`[${SERVICES.INVENTORY}] Erreur fatale:`, error);
   process.exit(1);
 });
