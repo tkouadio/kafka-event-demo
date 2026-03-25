@@ -1,102 +1,76 @@
-```markdown
-# Système de traitement de commandes orienté événements avec Apache Kafka
+# kafka-event-demo
 
-## 📌 Vue d’ensemble
+Proof-of-concept of an event-driven microservices architecture using Apache Kafka as the central message bus. Simulates an e-commerce order workflow where independent Node.js services communicate exclusively through Kafka topics — no direct HTTP calls between services.
 
-Ce projet présente une **preuve de concept (PoC)** d’une **architecture orientée événements** utilisant **Apache Kafka** comme bus d’événements.
-
-L’application simule un processus simplifié de traitement de commande dans un système de commerce électronique, où plusieurs services distribués communiquent de manière **asynchrone** via des topics Kafka.
-
-Ce projet démontre :
-
-- La publication et la consommation d’événements
-- La communication asynchrone entre services
-- Une architecture microservices découplée
-- Un traitement complet de bout en bout
-- Des résultats observables (logs, état du système)
-
----
-
-## 🏗️ Architecture
-
-### 📊 Architecture globale
+## Architecture
 
 ```
+POST /orders
+    └─► order-api            publishes  order.created        → orders-topic
+            └─► inventory-service  publishes  inventory.reserved  → inventory-topic
+                    └─► payment-service    publishes  payment.completed   → payments-topic
+                                └─► notification-service  (terminal: writes notifications.log)
+                                         ▲
+                            audit-service (parallel: consumes all 3 topics, writes audit.log)
+```
 
-Utilisateur → order-api → orders-topic → inventory-service
-→ inventory-topic → payment-service
-→ payments-topic → notification-service
+### Services
 
-````
+| Service                | Consumes                                              | Produces            |
+|------------------------|-------------------------------------------------------|---------------------|
+| `order-api`            | —                                                     | `orders-topic`      |
+| `inventory-service`    | `orders-topic`                                        | `inventory-topic`   |
+| `payment-service`      | `inventory-topic`                                     | `payments-topic`    |
+| `notification-service` | `payments-topic`                                      | —                   |
+| `audit-service`        | `orders-topic`, `inventory-topic`, `payments-topic`   | —                   |
 
-### 🔧 Composants
+### Event schema
 
-| Service | Rôle |
-|--------|------|
-| order-api | Publie `order.created` |
-| inventory-service | Consomme les commandes et publie `inventory.reserved` |
-| payment-service | Consomme l’inventaire et publie `payment.completed` |
-| notification-service | Envoie une confirmation |
-| audit-service | Journalise tous les événements |
-| Kafka | Bus d’événements |
+All events share a common envelope:
 
----
+```json
+{
+  "eventId": "<uuid>",
+  "eventType": "order.created",
+  "source": "order-api",
+  "timestamp": "2026-03-25T12:00:00.000Z",
+  "...payload": "..."
+}
+```
 
-## 🧩 Topics Kafka
+| Event                 | Topic              |
+|-----------------------|--------------------|
+| `order.created`       | `orders-topic`     |
+| `inventory.reserved`  | `inventory-topic`  |
+| `payment.completed`   | `payments-topic`   |
 
-| Topic | Description |
-|------|------------|
-| orders-topic | Événements de création de commande |
-| inventory-topic | Événements de réservation de stock |
-| payments-topic | Événements de paiement |
+## Prerequisites
 
----
+- [Docker Desktop](https://www.docker.com/products/docker-desktop)
 
-## 🔄 Flux d’événements
+## Getting started
 
-1. L’utilisateur crée une commande via une API REST
-2. `order-api` publie `order.created`
-3. `inventory-service` consomme et publie `inventory.reserved`
-4. `payment-service` consomme et publie `payment.completed`
-5. `notification-service` consomme et envoie une confirmation
-6. `audit-service` enregistre tous les événements
-
----
-
-## 🚀 Démarrage
-
-### 📋 Prérequis
-
-- Docker Desktop installé
-- Docker Compose disponible
-
----
-
-### ▶️ Lancer le projet
+**1. Start all services**
 
 ```bash
 docker compose up --build
-````
+```
 
----
+All services wait for Kafka to be healthy before connecting (20 retries × 3 s backoff).
 
-### ⚡ Déclencher un événement (stimulus)
+**2. Submit an order**
 
 ```bash
 curl -X POST http://localhost:3000/orders \
--H "Content-Type: application/json" \
--d '{"orderId":"CMD-1001","customer":"Thierry","product":"Laptop","quantity":1,"amount":1200}'
+  -H "Content-Type: application/json" \
+  -d '{"orderId":"CMD-1001","customer":"Thierry","product":"Laptop","quantity":1,"amount":1200}'
 ```
 
----
-
-### 🔍 Vérifier l’état du système
+**3. Check the order state**
 
 ```bash
 curl http://localhost:3000/state
 ```
-
-Exemple de sortie :
 
 ```json
 {
@@ -111,94 +85,42 @@ Exemple de sortie :
 }
 ```
 
----
+**4. Inspect the logs**
 
-## 📊 Interface Kafka (visualisation)
-
-Accéder à Kafka UI :
-
-```
-http://localhost:8080
+```bash
+cat data/audit.log          # full event trail (all topics)
+cat data/notifications.log  # notification records
 ```
 
-Cette interface permet de :
+## Kafka UI
 
-* Visualiser les topics (`orders-topic`, `inventory-topic`, `payments-topic`)
-* Inspecter les messages
-* Observer les consommateurs
-* Suivre le flux d’événements en temps réel
+Browse topics, messages, and consumer groups at [http://localhost:8080](http://localhost:8080).
 
----
-
-## 🧪 Résultats observables
-
-Le système produit plusieurs résultats visibles :
-
-* Logs dans les services
-* `data/audit.log` → historique des événements
-* `data/notifications.log` → notifications envoyées
-* `data/state.json` → état du système
-
----
-
-## 📁 Structure du projet
+## Project structure
 
 ```
 kafka-event-demo/
-│
 ├── docker-compose.yml
-├── README.md
-│
+├── shared/
+│   ├── constants.js   # topic names, event types, service/group names
+│   ├── events.js      # createEvent() factory
+│   ├── kafka.js       # KafkaJS client + connectWithRetry helper
+│   └── state.js       # read/write data/state.json
 ├── order-api/
 ├── inventory-service/
 ├── payment-service/
 ├── notification-service/
 ├── audit-service/
-│
-└── data/
+└── data/              # runtime artefacts (gitignored): state.json, audit.log, notifications.log
 ```
 
----
+## Infrastructure
 
-## 🧠 Concepts démontrés
+| Component  | Internal address  | External port |
+|------------|-------------------|---------------|
+| Kafka      | `kafka:29092`     | `9092`        |
+| Zookeeper  | `zookeeper:2181`  | `2181`        |
+| Kafka UI   | —                 | `8080`        |
+| order-api  | —                 | `3000`        |
 
-* Architecture orientée événements
-* Communication asynchrone
-* Pattern Producteur / Consommateur
-* Topics Kafka et groupes de consommateurs
-* Découplage des services
-* Chaînage d’événements
-
----
-
-## 🎯 Couverture des exigences du projet
-
-| Exigence              | Statut |
-| --------------------- | ------ |
-| ≥3 producteurs        | ✔      |
-| ≥3 consommateurs      | ✔      |
-| ≥3 topics             | ✔      |
-| Stimulus manuel       | ✔      |
-| Flux complet          | ✔      |
-| Résultats observables | ✔      |
-| Utilisation de Kafka  | ✔      |
-
----
-
-## 📽️ Étapes de démonstration
-
-1. Lancer le système avec Docker Compose
-2. Ouvrir Kafka UI
-3. Déclencher une commande via l’API
-4. Observer les logs et les messages Kafka
-5. Vérifier l’état final via `/state`
-
----
-
-## 🏁 Conclusion
-
-Ce projet démontre une architecture distribuée orientée événements basée sur Apache Kafka.
-
-Il illustre comment des services indépendants peuvent collaborer de manière asynchrone via des événements, permettant de concevoir des systèmes évolutifs, flexibles et maintenables.
-
----
+Topics are auto-created by `order-api` on startup with 1 partition and replication factor 1.
